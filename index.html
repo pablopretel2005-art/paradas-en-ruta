@@ -134,7 +134,7 @@ const CHEV='<svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="n
 const PINSVG=(fill,stroke,inner)=>`<svg width="28" height="40" viewBox="-14 -40 28 40" aria-hidden="true"><path d="M0 -2 C-3 -7 -14 -13 -14 -24 A14 14 0 1 1 14 -24 C14 -13 3 -7 0 -2Z" fill="${fill}" stroke="${stroke}" stroke-width="1"/><circle cy="-24" r="10.5" fill="#fff"/>${inner}</svg>`;
 const load=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k)||'null');return v??d}catch(e){return d}};
 const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
-const S={step:'inicio',ori:null,dst:null,route:null,near:null,targets:[],cands:[],picks:[],cur:0,fin:null,leg:0,trip:null,busy:'',error:'',q:'',sugs:[],dep:Date.now(),pre:null,
+const S={loc:'idle',step:'inicio',ori:null,dst:null,route:null,near:null,targets:[],cands:[],picks:[],cur:0,fin:null,leg:0,trip:null,busy:'',error:'',q:'',sugs:[],dep:Date.now(),pre:null,
  set:Object.assign({mode:'num',n:2,every:7200,dv:5,dur:900,brands:{r:1,m:1}},load(PK,{}))};
 
 /* ---------- mapa ---------- */
@@ -155,6 +155,7 @@ async function osrm(pts,full=true){
 }
 let STATIONS=null;
 async function stations(){if(STATIONS)return STATIONS;const r=await fetch('data/gasolineras.json',{cache:'no-cache'});const j=await r.json();STATIONS=j.gasolineras.map(g=>({id:String(g[0]),k:g[1],name:g[2],addr:g[3],town:g[4],ll:[g[5],g[6]],gas:g[8],g95:g[9],hor:g[10]}));STATIONS.fecha=j.fecha;return STATIONS}
+async function askLocation(){S.loc='ask';if(S.step==='inicio')render(false);try{const ll=await locate();S.ori={name:'Tu ubicación',ll};S.loc='ok'}catch(e){S.loc=e&&e.code===1?'denied':'fail'}if(S.step==='inicio')render(false)}
 function locate(){return new Promise((ok,ko)=>{if(!navigator.geolocation)return ko(new Error('sin GPS'));navigator.geolocation.getCurrentPosition(p=>ok([p.coords.latitude,p.coords.longitude]),ko,{enableHighAccuracy:false,timeout:12000,maximumAge:300000})})}
 let sugT=0,sugN=0;
 function suggest(q,cb){clearTimeout(sugT);if(q.trim().length<3){cb([]);return}sugT=setTimeout(async()=>{const n=++sugN;const b=S.ori?S.ori.ll:[40.2,-3.7];try{const r=await fetch(`${PHOTON}api/?q=${encodeURIComponent(q)}&limit=6&lat=${b[0]}&lon=${b[1]}`);const j=await r.json();if(n!==sugN)return;cb(j.features.filter(f=>!f.properties.countrycode||['ES','PT','FR','AD','GI'].includes(f.properties.countrycode)).map(f=>{const p=f.properties,name=p.name||[p.street,p.housenumber].filter(Boolean).join(' ')||p.city;return{name,sub:[p.street&&p.name?p.street:'',p.city||p.county,p.state].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i&&v!==name).join(', '),ll:[f.geometry.coordinates[1],f.geometry.coordinates[0]]}}))}catch(e){cb([])}},320)}
@@ -229,7 +230,8 @@ function render(anim=true){
   header('Paradas en ruta','¿A dónde vas?',[],false);
   const H=hist();
   h+=`<div class="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true" style="color:var(--mu)"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/></svg><input id="q" aria-label="Buscar destino" placeholder="Ciudad, calle o lugar" autocomplete="off" value="${esc(S.q)}"></div><div class="sugs" id="sugs"></div>
-  <button class="origin" id="ori">Salida: <b>${S.ori?esc(S.ori.name):'tu ubicación'}</b></button>`;
+  <button class="origin" id="ori">Salida: <b>${S.ori?esc(S.ori.name):'tu ubicación'}</b>${S.loc==='ask'?' · buscando…':''}</button>`;
+  if(S.loc==='denied'||S.loc==='fail')h+=`<div class="opt" style="display:block;cursor:default"><span class="t">${S.loc==='denied'?'La ubicación está desactivada':'No he podido encontrar tu ubicación'}</span><p class="note" style="margin:4px 0 10px">${S.loc==='denied'?'Para salir desde donde estás, permite la ubicación: toca el candado o el icono de ajustes junto a la dirección de la página, entra en Permisos y activa Ubicación. Después pulsa el botón.':'Comprueba que el GPS del móvil está encendido.'}</p><button class="cta ghost" data-loc style="margin-top:0">Volver a intentarlo</button></div>`;
   if(S.error)h+=`<p class="err">${esc(S.error)}</p>`;
   h+=`<div class="sec"><h2>Últimos viajes</h2></div>`;
   h+=H.length?H.map((t,i)=>`<button class="trip" data-trip="${i}"><span style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><span class="t">${esc(t.dst.name)}</span><span class="sub">${rel(t.ts)}</span></span><span class="sub">${esc(t.dst.sub||'')}${t.dst.sub?' · ':''}${t.stops.length} ${t.stops.length===1?'parada':'paradas'}</span><span class="stops">${t.stops.map(s=>`<span class="stp"><img src="${LOGO[s.k]}" alt="">${BRAND[s.k]} · ${esc(place(s))}</span>`).join('')}</span></button>`).join('')
@@ -307,8 +309,9 @@ function bindSearch(){
 }
 sheet.addEventListener('click',e=>{const b=e.target.closest('button,a');if(!b)return;const d=b.dataset;
  if(d.sug){const s=S.sugs[+d.sug];if(S.step==='origen'){S.ori=s;S.step='inicio';render();return}S.dst=s;S.q='';S.error='';S.step='paradas';render();return}
+ if(d.loc!==undefined){askLocation();return}
  if(b.id==='ori'){S.step='origen';render();return}
- if(d.here!==undefined){S.ori=null;S.step='inicio';render();return}
+ if(d.here!==undefined){S.ori=null;S.step='inicio';render();askLocation();return}
  if(d.trip){S.trip=+d.trip;S.error='';S.step='rep';render();return}
  if(d.del!==undefined){const H=hist();H.splice(S.trip,1);store(HK,H);S.step='inicio';render();return}
  if(d.again){const t=hist()[S.trip];S.dst=t.dst;S.set={...S.set,...t.set};
@@ -335,6 +338,7 @@ $('back').onclick=()=>{S.error='';S.busy='';
  if(S.step==='mapa')S.cur=Math.max(0,S.cands.length-1);render()};
 addEventListener('resize',()=>map.invalidateSize());
 render();
+askLocation();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 </script>
