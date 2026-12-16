@@ -9,8 +9,9 @@ Cada gasolinera es una lista: [id, marca, rótulo, dirección, localidad, lat, l
 import json, sys, time, urllib.parse, urllib.request
 
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+UA_OSM = "paradas-en-ruta/1.0 (+https://github.com/pablopretel2005-art/paradas-en-ruta)"
 MINISTERIO = "https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/"
-OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"]
+OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter"]
 CONSULTA = """[out:json][timeout:240];
 area["ISO3166-1"="ES"][admin_level=2]->.es;
 nwr["amenity"="fuel"](area.es);
@@ -33,8 +34,8 @@ def num(v):
         return None
 
 
-def get(url, data=None, timeout=90):
-    req = urllib.request.Request(url, data=data, headers={"User-Agent": UA, "Accept": "application/json"})
+def get(url, data=None, timeout=90, ua=UA):
+    req = urllib.request.Request(url, data=data, headers={"User-Agent": ua, "Accept": "*/*"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read().decode("utf-8-sig"))
 
@@ -57,7 +58,7 @@ def de_osm():
     for intento in range(3):
         for url in OVERPASS:
             try:
-                datos = get(url, urllib.parse.urlencode({"data": CONSULTA}).encode(), timeout=300)
+                datos = get(url, urllib.parse.urlencode({"data": CONSULTA}).encode(), timeout=300, ua=UA_OSM)
                 break
             except Exception as e:
                 ultimo = e
