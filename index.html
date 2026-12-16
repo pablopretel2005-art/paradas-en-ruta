@@ -121,8 +121,9 @@ h2{margin:0;font-size:18px;font-weight:500}
 <script>
 {
 const OSRM='https://router.project-osrm.org/route/v1/driving/';
-const PHOTON='https://photon.komoot.io/api/';
+const PHOTON='https://photon.komoot.io/';
 const LOGO={r:'img/repsol.png',m:'img/moeve.png'},BRAND={r:'Repsol',m:'Moeve'};
+const place=s=>s.town||s.addr||'junto a la autovía';
 const HK='paradas.hist.v1',PK='paradas.ajustes.v1';
 const $=id=>document.getElementById(id);
 const esc=t=>String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -156,7 +157,7 @@ let STATIONS=null;
 async function stations(){if(STATIONS)return STATIONS;const r=await fetch('data/gasolineras.json',{cache:'no-cache'});const j=await r.json();STATIONS=j.gasolineras.map(g=>({id:String(g[0]),k:g[1],name:g[2],addr:g[3],town:g[4],ll:[g[5],g[6]],gas:g[8],g95:g[9],hor:g[10]}));STATIONS.fecha=j.fecha;return STATIONS}
 function locate(){return new Promise((ok,ko)=>{if(!navigator.geolocation)return ko(new Error('sin GPS'));navigator.geolocation.getCurrentPosition(p=>ok([p.coords.latitude,p.coords.longitude]),ko,{enableHighAccuracy:false,timeout:12000,maximumAge:300000})})}
 let sugT=0,sugN=0;
-function suggest(q,cb){clearTimeout(sugT);if(q.trim().length<3){cb([]);return}sugT=setTimeout(async()=>{const n=++sugN;const b=S.ori?S.ori.ll:[40.2,-3.7];try{const r=await fetch(`${PHOTON}?q=${encodeURIComponent(q)}&limit=6&lat=${b[0]}&lon=${b[1]}`);const j=await r.json();if(n!==sugN)return;cb(j.features.filter(f=>!f.properties.countrycode||['ES','PT','FR','AD','GI'].includes(f.properties.countrycode)).map(f=>{const p=f.properties,name=p.name||[p.street,p.housenumber].filter(Boolean).join(' ')||p.city;return{name,sub:[p.street&&p.name?p.street:'',p.city||p.county,p.state].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i&&v!==name).join(', '),ll:[f.geometry.coordinates[1],f.geometry.coordinates[0]]}}))}catch(e){cb([])}},320)}
+function suggest(q,cb){clearTimeout(sugT);if(q.trim().length<3){cb([]);return}sugT=setTimeout(async()=>{const n=++sugN;const b=S.ori?S.ori.ll:[40.2,-3.7];try{const r=await fetch(`${PHOTON}api/?q=${encodeURIComponent(q)}&limit=6&lat=${b[0]}&lon=${b[1]}`);const j=await r.json();if(n!==sugN)return;cb(j.features.filter(f=>!f.properties.countrycode||['ES','PT','FR','AD','GI'].includes(f.properties.countrycode)).map(f=>{const p=f.properties,name=p.name||[p.street,p.housenumber].filter(Boolean).join(' ')||p.city;return{name,sub:[p.street&&p.name?p.street:'',p.city||p.county,p.state].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i&&v!==name).join(', '),ll:[f.geometry.coordinates[1],f.geometry.coordinates[0]]}}))}catch(e){cb([])}},320)}
 
 /* ---------- cálculo ---------- */
 const M=(a,b,lat0)=>{const kx=111320*Math.cos(lat0*Math.PI/180),ky=110540;return[(b[1]-a[1])*kx,(b[0]-a[0])*ky]};
@@ -181,7 +182,10 @@ async function candidatesFor(R,T){
  const dets=await pool(list,s=>detour(R,s));
  const ev=list.map((s,i)=>({...s,dv:dets[i]})).filter(s=>s.dv!=null);
  const ok=ev.filter(s=>s.dv<=S.set.dv*60).sort((a,b)=>(Math.abs(a.t-T)/120+a.dv/60)-(Math.abs(b.t-T)/120+b.dv/60)).slice(0,3);
+ await Promise.all(ok.map(townOf));
  return{T,ok,out:ev.length-ok.length,win}}
+const townCache=new Map();
+async function townOf(s){if(s.town)return;if(townCache.has(s.id)){s.town=townCache.get(s.id);return}try{const r=await fetch(`${PHOTON}reverse?lat=${s.ll[0]}&lon=${s.ll[1]}&limit=1`);const p=(await r.json()).features[0]?.properties||{};s.town=p.city||p.town||p.village||p.locality||p.district||p.county||'';townCache.set(s.id,s.town)}catch(e){}}
 
 /* ---------- pasos ---------- */
 async function plan(){
@@ -217,7 +221,7 @@ const gmaps=()=>`https://www.google.com/maps/dir/?api=1&origin=${S.ori.ll.join('
 /* ---------- pantalla ---------- */
 function header(eb,t,chips,back){$('eb').textContent=eb;$('ttl').textContent=t;$('chips').innerHTML=chips.map(c=>`<span class="chip">${c}</span>`).join('');$('back').hidden=!back}
 const sheet=$('sheet');
-function stationCard(s,on){return`<button class="opt" data-pick="${esc(s.id)}" aria-pressed="${on}"><span class="lg"><img src="${LOGO[s.k]}" alt="${BRAND[s.k]}"></span><span style="flex:1"><span class="t">${BRAND[s.k]} · ${esc(s.town)}</span><br><span class="sub"><span class="num">+${Math.round(s.dv/60)} min</span> de desvío${s.gas?` · gasóleo <span class="num">${s.gas.toFixed(3).replace('.',',')} €</span>`:''}</span></span><span class="ck">${on?ICK:''}</span></button>`}
+function stationCard(s,on){return`<button class="opt" data-pick="${esc(s.id)}" aria-pressed="${on}"><span class="lg"><img src="${LOGO[s.k]}" alt="${BRAND[s.k]}"></span><span style="flex:1"><span class="t">${BRAND[s.k]} · ${esc(place(s))}</span><br><span class="sub"><span class="num">+${Math.round(s.dv/60)} min</span> de desvío${s.gas?` · gasóleo <span class="num">${s.gas.toFixed(3).replace('.',',')} €</span>`:''}</span></span><span class="ck">${on?ICK:''}</span></button>`}
 function render(anim=true){
  let h='<div class="grab"></div>';const st=S.set;lay.clearLayers();
  if(S.busy){h+=`<div class="load"><h2>${esc(S.busy)}</h2><div class="bar"><i></i></div><p class="note">Esto tarda unos segundos.</p></div>`}
@@ -228,7 +232,7 @@ function render(anim=true){
   <button class="origin" id="ori">Salida: <b>${S.ori?esc(S.ori.name):'tu ubicación'}</b></button>`;
   if(S.error)h+=`<p class="err">${esc(S.error)}</p>`;
   h+=`<div class="sec"><h2>Últimos viajes</h2></div>`;
-  h+=H.length?H.map((t,i)=>`<button class="trip" data-trip="${i}"><span style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><span class="t">${esc(t.dst.name)}</span><span class="sub">${rel(t.ts)}</span></span><span class="sub">${esc(t.dst.sub||'')}${t.dst.sub?' · ':''}${t.stops.length} ${t.stops.length===1?'parada':'paradas'}</span><span class="stops">${t.stops.map(s=>`<span class="stp"><img src="${LOGO[s.k]}" alt="">${BRAND[s.k]} · ${esc(s.town)}</span>`).join('')}</span></button>`).join('')
+  h+=H.length?H.map((t,i)=>`<button class="trip" data-trip="${i}"><span style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><span class="t">${esc(t.dst.name)}</span><span class="sub">${rel(t.ts)}</span></span><span class="sub">${esc(t.dst.sub||'')}${t.dst.sub?' · ':''}${t.stops.length} ${t.stops.length===1?'parada':'paradas'}</span><span class="stops">${t.stops.map(s=>`<span class="stp"><img src="${LOGO[s.k]}" alt="">${BRAND[s.k]} · ${esc(place(s))}</span>`).join('')}</span></button>`).join('')
    :`<p class="note">Aquí aparecerán tus viajes para repetirlos con un toque.</p>`;
  }else if(S.step==='origen'){
   header('Paradas en ruta','¿Desde dónde sales?',[],true);
@@ -237,7 +241,7 @@ function render(anim=true){
  }else if(S.step==='rep'){
   const t=hist()[S.trip];
   header(`Viaje de ${rel(t.ts)}`,t.dst.name,[`${t.stops.length} ${t.stops.length===1?'parada':'paradas'}`,`desvío máx. <span class="num">${t.set.dv} min</span>`],true);
-  h+=`<ol class="tl"><li><span class="h">Salida</span><span class="m"></span><span><b>${S.ori?esc(S.ori.name):'Tu ubicación'}</b></span></li>${t.stops.map((s,i)=>`<li><span class="h">Parada ${i+1}</span><span class="m f"></span><span><b>${BRAND[s.k]} · ${esc(s.town)}</b><br><span class="sub">${esc(s.name)}</span></span></li>`).join('')}<li><span class="h">Llegada</span><span class="m f"></span><span><b>${esc(t.dst.name)}</b><br><span class="sub">${esc(t.dst.sub||'')}</span></span></li></ol>
+  h+=`<ol class="tl"><li><span class="h">Salida</span><span class="m"></span><span><b>${S.ori?esc(S.ori.name):'Tu ubicación'}</b></span></li>${t.stops.map((s,i)=>`<li><span class="h">Parada ${i+1}</span><span class="m f"></span><span><b>${BRAND[s.k]} · ${esc(place(s))}</b><br><span class="sub">${esc(s.name)}</span></span></li>`).join('')}<li><span class="h">Llegada</span><span class="m f"></span><span><b>${esc(t.dst.name)}</b><br><span class="sub">${esc(t.dst.sub||'')}</span></span></li></ol>
   <div class="lbl" style="margin-top:4px">¿Qué quieres hacer?</div>
   <button class="choice main" data-again="same"><span><span class="t">Repetir el mismo viaje</span><br><span class="sub">Mismas gasolineras</span></span>${CHEV}</button>
   <button class="choice" data-again="stations"><span><span class="t">Cambiar de gasolinera</span><br><span class="sub">Te enseño otras en las mismas zonas</span></span>${CHEV}</button>
@@ -271,13 +275,13 @@ function render(anim=true){
  }else if(S.step==='resumen'){
   const F=S.fin;
   header(S.dst.name,'Tu viaje',[`Salida <span class="num">${clock(0)}</span>`,`Llegada <span class="num">${clock(F.total)}</span>`],true);
-  h+=`<ol class="tl"><li><span class="h num">${clock(0)}</span><span class="m"></span><span><b>${esc(S.ori.name)}</b></span></li>${F.stops.map((s,i)=>`<li><span class="h num">${clock(s.at)}</span><span class="m f"></span><span><b>${BRAND[s.k]} · ${esc(s.town)}</b><br><span class="sub">Parada ${i+1} · ${esc(s.addr||s.name)}</span></span></li>`).join('')}<li><span class="h num">${clock(F.total)}</span><span class="m f"></span><span><b>${esc(S.dst.name)}</b><br><span class="sub"><span class="num">${dur(F.total)}</span> en total · <span class="num">${Math.round(F.dist/1000)} km</span></span></span></li></ol>
+  h+=`<ol class="tl"><li><span class="h num">${clock(0)}</span><span class="m"></span><span><b>${esc(S.ori.name)}</b></span></li>${F.stops.map((s,i)=>`<li><span class="h num">${clock(s.at)}</span><span class="m f"></span><span><b>${BRAND[s.k]} · ${esc(place(s))}</b><br><span class="sub">Parada ${i+1} · ${esc(s.addr||s.name)}</span></span></li>`).join('')}<li><span class="h num">${clock(F.total)}</span><span class="m f"></span><span><b>${esc(S.dst.name)}</b><br><span class="sub"><span class="num">${dur(F.total)}</span> en total · <span class="num">${Math.round(F.dist/1000)} km</span></span></span></li></ol>
   <div class="row2"><a class="cta" href="${waze(F.stops[0]?.ll||S.dst.ll)}" data-start="waze">Ir con Waze</a><a class="cta ghost" href="${gmaps()}" target="_blank" rel="noopener" data-start="gmaps">Google Maps</a></div>
   <p class="note">Con Waze vas de parada en parada: al terminar cada una, vuelve aquí y pulsa Seguir. Google Maps lleva todas a la vez.</p>`;
   drawRoute(F.co);F.stops.forEach((s,i)=>L.marker(s.ll,{icon:pinIcon(s.k,{on:true,label:i+1})}).addTo(lay));
   if(anim)fitAfter(F.co.map(c=>[c[1],c[0]]));
  }else if(S.step==='viaje'){
-  const F=S.fin,legs=[...F.stops.map(s=>({n:`${BRAND[s.k]} · ${s.town}`,ll:s.ll,at:s.at})),{n:S.dst.name,ll:S.dst.ll,at:F.total}],L0=legs[S.leg],last=S.leg===legs.length-1;
+  const F=S.fin,legs=[...F.stops.map(s=>({n:`${BRAND[s.k]} · ${place(s)}`,ll:s.ll,at:s.at})),{n:S.dst.name,ll:S.dst.ll,at:F.total}],L0=legs[S.leg],last=S.leg===legs.length-1;
   header('En viaje',last?'Rumbo al destino':`Siguiente: parada ${S.leg+1}`,[`Llegada prevista <span class="num">${clock(L0.at)}</span>`],true);
   h+=`<div class="sub">Siguiente</div><div class="big">${esc(L0.n)}</div><div class="bar"><i style="width:${Math.round(S.leg/legs.length*100)}%"></i></div><div class="sub">Tramo ${S.leg+1} de ${legs.length}</div>
   <a class="cta" href="${waze(L0.ll)}">Abrir en Waze</a>
