@@ -5,15 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Paradas en ruta</title>
 <meta name="description" content="Planifica paradas en gasolineras Repsol y Moeve cerca de la autovía y navega con Waze o Google Maps.">
-<meta name="theme-color" content="#F4F6FA" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0F1216" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F4F6FA">
+<meta name="color-scheme" content="light only">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@300;400;500;600&family=JetBrains+Mono:wght@400&display=swap">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#F4F6FA,#0F1216);--ink:light-dark(#0E1B33,#F2F4F6);--mu:light-dark(#5A667E,#9AA3AE);--sheet:light-dark(rgba(255,255,255,.84),rgba(21,26,32,.86));--card:light-dark(rgba(255,255,255,.6),rgba(255,255,255,.04));--hair:light-dark(rgba(14,27,51,.10),rgba(255,255,255,.12));--pc:light-dark(#111827,#E5E7EB);--on:light-dark(#fff,#111827);--pcs:light-dark(rgba(17,24,39,.06),rgba(229,231,235,.12));--err:light-dark(#B42318,#F97066);--r:14px}
+:root{color-scheme:light;--bg:light-dark(#F4F6FA,#0F1216);--ink:light-dark(#0E1B33,#F2F4F6);--mu:light-dark(#5A667E,#9AA3AE);--sheet:light-dark(rgba(255,255,255,.84),rgba(21,26,32,.86));--card:light-dark(rgba(255,255,255,.6),rgba(255,255,255,.04));--hair:light-dark(rgba(14,27,51,.10),rgba(255,255,255,.12));--pc:light-dark(#111827,#E5E7EB);--on:light-dark(#fff,#111827);--pcs:light-dark(rgba(17,24,39,.06),rgba(229,231,235,.12));--err:light-dark(#B42318,#F97066);--r:14px}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:300 16px/1.5 'Public Sans',system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
@@ -97,7 +97,6 @@ h2{margin:0;font-size:18px;font-weight:500}
 #app.home #hdr{display:none}
 #app.home #sheet{padding:0 0 calc(24px + env(safe-area-inset-bottom));overflow-x:hidden}
 .hbg{position:absolute;left:0;right:0;top:0;height:calc(150px + env(safe-area-inset-top));background:linear-gradient(180deg,#111827 0%,#1C2638 25%,#3A475E 45%,#7C879A 64%,#C3C9D3 82%,#E9ECF1 93%,var(--bg) 100%);pointer-events:none}
-@media (prefers-color-scheme:dark){.hbg{background:linear-gradient(180deg,#1C2638 0%,#151B26 55%,var(--bg) 100%)}}
 .hglow{position:absolute;left:-60px;top:-80px;width:260px;height:260px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.12),rgba(255,255,255,0) 70%);pointer-events:none}
 .homein{position:relative;padding:calc(22px + env(safe-area-inset-top)) 16px 0}
 .htop{display:flex;justify-content:space-between;align-items:flex-start;color:rgba(255,255,255,.75);font-size:12px;font-weight:400}
@@ -175,7 +174,7 @@ const S={loc:'idle',step:'inicio',ori:null,dst:null,route:null,near:null,targets
  set:Object.assign({mode:'num',n:2,every:7200,dv:5,dur:900,brands:{r:1,m:1}},load(PK,{}))};
 
 /* ---------- mapa ---------- */
-const dark=matchMedia('(prefers-color-scheme: dark)').matches;
+const dark=false;
 const map=L.map('map',{zoomControl:false,attributionControl:false}).setView([40.2,-3.7],6);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
 const lay=L.layerGroup().addTo(map);
